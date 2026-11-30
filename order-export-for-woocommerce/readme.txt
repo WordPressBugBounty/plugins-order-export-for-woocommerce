@@ -1,13 +1,12 @@
-=== Order Export for WooCommerce to CSV, Excel, and XML ===
+=== WP All Export – Order Export for WooCommerce ===
 Contributors: soflyy, wpallimport
-Tags: order, export, woocommerce, csv, xml, excel, export order, order export, export orders, woocommerce order export, export woocommerce order, export woocommerce orders
-Requires at least: 5.0
-Tested up to: 6.8
+Tags: order, export, woocommerce, csv, xml
+Tested up to: 7.1
 License: GPLv2 or later
 Requires PHP: 7.4
-Stable tag: 1.0.5
+Stable tag: 1.1.0
 
-Export WooCommerce orders to CSV, Excel, or XML files. Run your WooCommerce order export on demand or on a schedule.
+Drag & drop to export orders to CSV, Excel, or XML files of any format. Supports customer data, line items, date range filtering, and more with powerful filters and scheduling options.
 
 == Description ==
 
@@ -191,7 +190,7 @@ Yes. The premium version gives you access to all order items, product informatio
 
 = Can I export WooCommerce orders in different languages? =
 
-Absolutely. You can export WooCommerce order text in more than 40 languages when using the [WordPress Multilingual Plugin (WPML)](https://wordpress.org/plugins/woocommerce-multilingual/).
+Absolutely. You can export WooCommerce order text in every language your store uses when using [WPML](https://wpml.org/) and [WPML Multilingual & Multicurrency for WooCommerce](https://wordpress.org/plugins/woocommerce-multilingual/).
 
 = How do I schedule WooCommerce order exports? =
 
@@ -242,6 +241,14 @@ If you are using the free version of the plugin, you can obtain support through 
 10. WooCommerce Order Export Confirm and Run
 
 == Changelog ==
+
+= 1.1.0 =
+* improvement: compatibility with the latest WooCommerce Export Add-On Pro
+* improvement: keep this add-on active alongside older WooCommerce Export Add-On Pro versions
+* bug fix: resolve various PHP notices
+* bug fix: order exports on stores using HPOS no longer leave payment, customer and order detail columns empty
+* bug fix: the Customer Account Email Address column on stores using HPOS now exports the customer's account email instead of the billing email
+* bug fix: the Title and Order Status columns on stores using HPOS now match stores without HPOS, so Order Status exports the full status key such as wc-completed
 
 = 1.0.5 =
 * improvement: UI updates

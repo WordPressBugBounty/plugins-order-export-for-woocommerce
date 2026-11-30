@@ -3,9 +3,11 @@
 Plugin Name: WP All Export - WooCommerce Order Export Add-On
 Plugin URI: http://www.wpallimport.com/
 Description: Drag & drop to export WooCommerce orders to any CSV or XML. A paid upgrade is available for premium support, exporting advanced WooCommerce order data, and more.
-Version: 1.0.5
+Version: 1.1.0
 Author: Soflyy
 */
+if (defined('PMWOE_ROOT_DIR')) return;
+
 /**
  * Plugin root dir with forward slashes as directory separator regardless of actuall DIRECTORY_SEPARATOR value
  * @var string
@@ -24,9 +26,9 @@ define('PMWOE_ROOT_URL', rtrim(plugin_dir_url(__FILE__), '/'));
  */
 define('PMWOE_PREFIX', 'pmwoe_');
 
-define('PMWOE_VERSION', '1.0.5');
+define('PMWOE_VERSION', '1.1.0');
 
-define( 'PMWOE_EDITION', 'free' );
+
 
 /**
  * Main plugin file, Introduces MVC pattern
@@ -197,11 +199,27 @@ final class PMWOE_Plugin {
 	public function activation() {
 		// Uncaught exception doesn't prevent plugin from being activated, therefore replace it with fatal error so it does.
 		set_exception_handler( function ( $e ) {
-			trigger_error( $e->getMessage(), E_USER_ERROR );
+			throw $e;
 		} );
 	}
 }
 
-PMWOE_Plugin::getInstance();
+// Free plugins load before the legacy all-in-one. Wait until it has loaded.
+if (!function_exists('pmwoe_boot')) {
+    function pmwoe_boot() {
+        if (defined('PMWOE_BOOTED') || defined('PMWE_VERSION') || (defined('PMWE_EDITION') && 'paid' === PMWE_EDITION) || class_exists('PMWE_Plugin', false)) {
+            return;
+        }
+        define('PMWOE_EDITION', 'free');
+        PMWOE_Plugin::getInstance();
+        define('PMWOE_BOOTED', true);
+    }
+}
+
+if (did_action('plugins_loaded')) {
+    pmwoe_boot();
+} else {
+    add_action('plugins_loaded', 'pmwoe_boot', 10);
+}
 
 

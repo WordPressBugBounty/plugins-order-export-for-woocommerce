@@ -1,7 +1,7 @@
 <?php
 
 if (!class_exists('XmlExportWooCommerceOrder')) {
-    final class XmlExportWooCommerceOrder
+    class XmlExportWooCommerceOrder
     {
         public static $is_active = true;
 
@@ -48,7 +48,7 @@ if (!class_exists('XmlExportWooCommerceOrder')) {
 
             if (empty(PMXE_Plugin::$session)) // if cron execution
             {
-                $id = intval($_GET['export_id']);
+                $id = isset($_GET['export_id']) ? absint(wp_unslash($_GET['export_id'])) : 0;
                 $export = new PMXE_Export_Record();
                 $export->getById($id);
                 if (!$export->isEmpty() and $export->options['export_to'] == 'csv') {
@@ -97,7 +97,7 @@ if (!class_exists('XmlExportWooCommerceOrder')) {
 
             if (!empty($existing_meta_keys)) {
                 foreach (self::$order_sections as $slug => $section) :
-                    if (is_array($section['meta'])) {
+                    if (isset($section['meta']) && is_array($section['meta'])) {
                         foreach ($section['meta'] as $cur_meta_key => $cur_meta_label) {
                             foreach ($existing_meta_keys as $key => $record_meta_key) {
                                 if ($record_meta_key == $cur_meta_key) {
@@ -195,46 +195,31 @@ if (!class_exists('XmlExportWooCommerceOrder')) {
 
             global $wpdb;
 
-	        $table_prefix = $wpdb->prefix;
+            $table_prefix = $wpdb->prefix;
 
-	        if($this->isHPOSEnabled()) {
-		        $query = XmlExportEngine::$exportQuery->getQuery();
-		        $query = preg_replace("%(SQL_CALC_FOUND_ROWS|LIMIT.*)%", "", $query);
-		        $in_orders = str_replace("SELECT * FROM ", "SELECT {$wpdb->prefix}wc_orders.id FROM ", $query);
+            if($this->isHPOSEnabled()) {
+                $query = XmlExportEngine::$exportQuery->getQuery();
+                $query = preg_replace("%(SQL_CALC_FOUND_ROWS|LIMIT.*)%", "", $query);
+                $in_orders = str_replace("SELECT * FROM ", "SELECT {$wpdb->prefix}wc_orders.id FROM ", $query);
 
-	        } else {
-		        $in_orders = preg_replace("%(SQL_CALC_FOUND_ROWS|LIMIT.*)%", "", XmlExportEngine::$exportQuery->request);
-		        $in_orders = str_replace("{$table_prefix}posts.*", "{$table_prefix}posts.ID", $in_orders);
-	        }
+            } else {
+                $in_orders = preg_replace("%(SQL_CALC_FOUND_ROWS|LIMIT.*)%", "", XmlExportEngine::$exportQuery->request);
+                $in_orders = str_replace("{$table_prefix}posts.*", "{$table_prefix}posts.ID", $in_orders);
+            }
 
             if (!empty($in_orders)) {
 
                 if (empty(self::$orders_data['line_items_max_count'])) {
                     self::$orders_data['line_items_max_count'] = $wpdb->get_var($wpdb->prepare("SELECT max(cnt) as line_items_count FROM ( 
-					SELECT order_id, COUNT(*) as cnt FROM {$table_prefix}woocommerce_order_items 
-						WHERE {$table_prefix}woocommerce_order_items.order_item_type = %s AND {$table_prefix}woocommerce_order_items.order_id IN (" . $in_orders . ") GROUP BY order_id) AS T3", 'line_item'));
-                }
-
-                if (empty(self::$orders_data['taxes'])) {
-                    self::$orders_data['taxes'] = $wpdb->get_results($wpdb->prepare("SELECT order_item_id, order_id, order_item_name FROM {$table_prefix}woocommerce_order_items 
-						WHERE {$table_prefix}woocommerce_order_items.order_item_type = %s AND {$table_prefix}woocommerce_order_items.order_id IN (" . $in_orders . ") GROUP BY order_item_name", 'tax'));
-                }
-
-                if (empty(self::$orders_data['coupons'])) {
-                    self::$orders_data['coupons'] = $wpdb->get_results($wpdb->prepare("SELECT order_item_id, order_id, order_item_name FROM {$table_prefix}woocommerce_order_items 
-						WHERE {$table_prefix}woocommerce_order_items.order_item_type = %s AND {$table_prefix}woocommerce_order_items.order_id IN (" . $in_orders . ") GROUP BY order_item_name", 'coupon'));
-                }
-
-                if (empty(self::$orders_data['fees'])) {
-                    self::$orders_data['fees'] = $wpdb->get_results($wpdb->prepare("SELECT order_item_id, order_id, order_item_name FROM {$table_prefix}woocommerce_order_items 
-						WHERE {$table_prefix}woocommerce_order_items.order_item_type = %s AND {$table_prefix}woocommerce_order_items.order_id IN (" . $in_orders . ") GROUP BY order_item_name", 'fee'));
+                    SELECT order_id, COUNT(*) as cnt FROM {$table_prefix}woocommerce_order_items 
+                        WHERE {$table_prefix}woocommerce_order_items.order_item_type = %s AND {$table_prefix}woocommerce_order_items.order_id IN (" . $in_orders . ") GROUP BY order_id) AS T3", 'line_item'));
                 }
 
                 if (empty(self::$orders_data['variations'])) {
                     self::$orders_data['variations'] = $wpdb->get_results($wpdb->prepare("SELECT meta_key FROM {$table_prefix}woocommerce_order_itemmeta 
-						WHERE {$table_prefix}woocommerce_order_itemmeta.meta_key LIKE %s AND {$table_prefix}woocommerce_order_itemmeta.order_item_id IN (
-							SELECT {$table_prefix}woocommerce_order_items.order_item_id FROM {$table_prefix}woocommerce_order_items 
-							WHERE {$table_prefix}woocommerce_order_items.order_item_type = %s AND {$table_prefix}woocommerce_order_items.order_id IN (" . $in_orders . ") ) GROUP BY meta_key", 'pa_%', 'line_item'));
+                        WHERE {$table_prefix}woocommerce_order_itemmeta.meta_key LIKE %s AND {$table_prefix}woocommerce_order_itemmeta.order_item_id IN (
+                            SELECT {$table_prefix}woocommerce_order_items.order_item_id FROM {$table_prefix}woocommerce_order_items 
+                            WHERE {$table_prefix}woocommerce_order_items.order_item_type = %s AND {$table_prefix}woocommerce_order_items.order_id IN (" . $in_orders . ") ) GROUP BY meta_key", 'pa_%', 'line_item'));
                 }
 
                 if (!empty(PMXE_Plugin::$session)) {
@@ -244,625 +229,230 @@ if (!class_exists('XmlExportWooCommerceOrder')) {
             }
         }
 
-        private $order_items = null;
-        private $order_taxes = null;
-        private $order_shipping = null;
-        private $order_coupons = null;
-        private $order_surcharge = null;
-        private $order_refunds = null;
-        private $__total_fee_amount = null;
-        private $__coupons_used = null;
-        private $order_id = null;
-
-        // csv headers
-        private $woo = array();
-        private $woo_order = array();
+        // Used only while constructing compatibility headers for existing free templates.
         private $acfs = array();
-        private $taxes = array();
-        private $attributes = array();
-        private $articles = array();
-        private $exclude_from_filling = array();
 
         protected function prepare_export_data($record, $options, $elId, $preview)
         {
-
-	        if($this->isHPOSEnabled()) {
-		        $orderId = $record->order_id ?? $record->id ?? $record->ID;
+            if ($this->isHPOSEnabled()) {
+                $orderId = $record->order_id ?? $record->id ?? $record->ID;
                 !isset($record->id) && $record->id = $record->ID;
-	        } else {
-		        $orderId = $record->ID;
-	        }
-
-	        $internalOrder = wc_get_order($orderId);
-
-            // an array with data to export
-            $data = array(
-                'items' => array(),
-                'taxes' => array(),
-                'shipping' => array(),
-                'coupons' => array(),
-                'surcharge' => array()
-            );
-
-            global $wpdb;
-            $table_prefix = $wpdb->prefix;
-
-            $implode_delimiter = XmlExportEngine::$implode;
-
-            if (empty($this->order_id) || $this->order_id != $orderId) {
-                $this->order_items = array();
-                $this->order_taxes = array();
-                $this->order_shipping = array();
-                $this->order_coupons = array();
-                $this->order_surcharge = array();
-
-                $this->__coupons_used = array();
-
-                $this->order_id = $orderId;
-
-                $all_order_items = [];
-
-                if (!empty($all_order_items)) {
-                    foreach ($all_order_items as $item) {
-                        switch ($item->order_item_type) {
-                            case 'line_item':
-                                $this->order_items[] = $item;
-                                break;
-                            case 'tax':
-                                $this->order_taxes[] = $item;
-                                break;
-                            case 'shipping':
-                                $this->order_shipping[] = $item;
-                                break;
-                            case 'coupon':
-                                $this->order_coupons[] = $item;
-                                break;
-                            case 'fee':
-                                $this->order_surcharge[] = $item;
-                                break;
-                        }
-                    }
-                }
-
-		            $this->order_refunds = [];
+            } else {
+                $orderId = $record->ID;
             }
-
-            if (!empty($options['cc_value'][$elId])) {
-
-                $is_items_in_list = false;
-                $is_item_data_in_list = false;
-                foreach ($options['ids'] as $ID => $value) {
-                    if ($options['cc_options'][$ID] == 'items') {
-                        $is_items_in_list = true;
-                    }
-                    if (strpos($options['cc_label'][$ID], "item_data__") !== false) {
-                        $is_item_data_in_list = true;
-                    }
-                }
-
+            // Keep the empty section slots of saved free exports.
+            $data = array('items' => array(), 'taxes' => array(), 'shipping' => array(), 'coupons' => array(), 'surcharge' => array());
+            if (!empty($options['cc_value'][$elId]) && in_array($options['cc_options'][$elId], array('order', 'customer'))) {
                 $fieldSnipped = (!empty($options['cc_php'][$elId]) and !empty($options['cc_code'][$elId])) ? $options['cc_code'][$elId] : false;
+                $data = array_replace($data, $this->prepare_order_customer_data($record, $options, $elId, $orderId, wc_get_order($orderId), $fieldSnipped));
+            }
+            return $data;
+        }
 
-                if (!$is_items_in_list and $is_item_data_in_list) {
-                    if (!empty($this->order_items)) {
+        protected function prepare_order_customer_data($record, $options, $elId, $orderId, $internalOrder, $fieldSnipped, $paid = false)
+        {
+            $data = array();
 
-                        foreach ($this->order_items as $n => $order_item) {
 
-                            $meta_data = $wpdb->get_results("SELECT * FROM {$table_prefix}woocommerce_order_itemmeta WHERE order_item_id = {$order_item->order_item_id}", ARRAY_A);
+                    if($this->isHPOSEnabled()) {
+                        $elName = $options['cc_value'][$elId];
+                        if($elName === 'ID') {
+                            $elName = 'id';
+                        }
+                    } else {
+                        $elName = $options['cc_value'][$elId];
+                    }
 
-                            $item_data = array();
+                    if($this->isHPOSEnabled()) {
+                        $metaName = 'get'. $options['cc_value'][$elId];
 
-                            foreach ($options['ids'] as $subID => $subvalue) {
-                                if (strpos($options['cc_label'][$subID], 'item_data__') !== false) {
-                                    $product_id = '';
-                                    $variation_id = '';
-                                    foreach ($meta_data as $meta) {
-                                        if ($meta['meta_key'] == '_variation_id' and !empty($meta['meta_value'])) {
-                                            $variation_id = $meta['meta_value'];
-                                        }
-                                        if ($meta['meta_key'] == '_product_id' and !empty($meta['meta_value'])) {
-                                            $product_id = $meta['meta_value'];
-                                        }
-                                    }
+                        if($metaName === 'get_order_currency') {
+                            $metaName = 'get_currency';
+                        }
 
-                                    $_product_id = empty($variation_id) ? $product_id : $variation_id;
+                        if($metaName === 'get_order_total') {
+                            $metaName = 'get_total';
+                        }
 
-                                    $_product = get_post($_product_id);
+                        if(method_exists('WC_Order', $metaName)) {
+                            $data[$options['cc_name'][$elId]] = (!$paid || strpos($options['cc_value'][$elId], "_") === 0) ? $internalOrder->$metaName() : $record->{$elName};
+                        } else {
 
-                                    // do not export anything if product doesn't exist
-                                    if (!empty($_product)) {
-                                        $item_add_data = XmlExportCpt::prepare_data($_product, XmlExportEngine::$exportOptions, false, $this->acfs, $this->woo, $this->woo_order, ",", $preview, true, $subID);
+                            if($elName === 'post_date') {
+                                $elName = 'date_created_gmt';
+                            }
+                            else if($elName === 'post_status') {
+                                $elName = 'status';
+                            } else if($elName === 'post_excerpt') {
+                                $elName = 'customer_note';
+                            }
+                            if($elName != 'post_title') {
+                                $data[$options['cc_name'][$elId]] = (strpos($options['cc_value'][$elId], "_") === 0) ? $internalOrder->get_meta($options['cc_value'][$elId]) : $record->{$elName};
+                            } else {
+                                $data[$options['cc_name'][$elId]] = $this->get_hpos_order_title($internalOrder);
+                            }
+                        }
+                    } else {
+                        $data[$options['cc_name'][$elId]] = (strpos($options['cc_value'][$elId], "_") === 0) ? get_post_meta($orderId, $options['cc_value'][$elId], true) : $record->{$options['cc_value'][$elId]};
+                    }
+                    switch ($options['cc_value'][$elId]) {
+                        case 'ID':
+                            if ($this->isHPOSEnabled()) {
+                                $data[$options['cc_name'][$elId]] = $record->order_id ?? $record->id;
+                            } else {
+                                $data[$options['cc_name'][$elId]] = $record->ID;
+                            }
+                            break;
+                        case 'post_title':
+                            $data[$options['cc_name'][$elId]] = str_replace("&ndash;", '-', $data[$options['cc_name'][$elId]]);
+                            break;
+                        case 'post_date':
+                            if ($this->isHPOSEnabled()) {
+                                $data[$options['cc_name'][$elId]] = prepare_date_field_value($options['cc_settings'][$elId], strtotime($internalOrder->get_date_created()), "Y-m-d H:i:s");
 
-                                        if (!empty($item_add_data)) {
-                                            foreach ($item_add_data as $item_add_data_key => $item_add_data_value) {
-                                                if (!isset($item_data[$item_add_data_key])) $item_data[$item_add_data_key] = $item_add_data_value;
-                                            }
-                                        }
+                            } else {
+                                $data[$options['cc_name'][$elId]] = prepare_date_field_value($options['cc_settings'][$elId], get_post_time('U', true, $orderId), "Y-m-d H:i:s");
+                            }
+                            break;
+                        case '_completed_date':
+                            if($this->isHPOSEnabled()) {
+                                $_completed_date = $internalOrder->get_date_completed();
+                                $_completed_date_unix = empty($_completed_date) ? '' : strtotime($_completed_date);
+                                $data[$options['cc_name'][$elId]] = empty($_completed_date_unix) ? '' : prepare_date_field_value($options['cc_settings'][$elId], $_completed_date_unix, "Y-m-d H:i:s");
+                            } else {
+                                $_completed_date = get_post_meta($orderId, '_completed_date', true);
+                                $_completed_date_unix = empty($_completed_date) ? '' : strtotime($_completed_date);
+                                $data[$options['cc_name'][$elId]] = empty($_completed_date_unix) ? '' : prepare_date_field_value($options['cc_settings'][$elId], $_completed_date_unix, "Y-m-d H:i:s", $paid);
+                            }
+                            break;
+                        case '_date_paid':
+                            $_paid_date = $internalOrder->get_date_paid();
+                            $_paid_date_unix = empty($_paid_date) ? '' : strtotime($_paid_date);
+
+                            $data[$options['cc_name'][$elId]] = empty($_paid_date_unix) ? '' : prepare_date_field_value($options['cc_settings'][$elId], $_paid_date_unix, "Y-m-d H:i:s");
+
+                            break;
+                        case '_customer_user_email':
+                            if($this->isHPOSEnabled()) {
+                                $customer_user_id = $internalOrder->get_customer_id();
+                                $user = $customer_user_id ? get_user_by('id', $customer_user_id) : false;
+                                $data[$options['cc_name'][$elId]] = ($user && $user->user_email) ? $user->user_email : $internalOrder->get_billing_email();
+                            } else {
+                                $customer_user_id = get_post_meta($orderId, '_customer_user', true);
+                                if ($customer_user_id) {
+                                    $user = get_user_by('id', $customer_user_id);
+                                    if ($user) {
+                                        $data[$options['cc_name'][$elId]] = $user->user_email;
                                     }
                                 }
+                                if (empty($data[$options['cc_name'][$elId]])) $data[$options['cc_name'][$elId]] = get_post_meta($orderId, '_billing_email', true);
+                            }
+                            break;
+
+                        case '_customer_user':
+                            if($this->isHPOSEnabled()) {
+                                $data[$options['cc_name'][$elId]] = $internalOrder->get_customer_id();
+                            } else {
+                                $customer_user_id = get_post_meta($orderId, '_customer_user', true);
                             }
 
-                            if (!empty($item_data)) $data['items'][] = $item_data;
+                            if (empty($data[$options['cc_name'][$elId]])) $data[$options['cc_name'][$elId]] = $this->isHPOSEnabled() ? $internalOrder->get_billing_email() : get_post_meta($orderId, '_billing_email', true);
 
-                        }
-
-                        $this->order_items = null;
+                            break;
                     }
-                }
-
-                switch ($options['cc_options'][$elId]) {
-
-                    case 'order':
-                    case 'customer':
-
-	                if($this->isHPOSEnabled()) {
-		                $elName = $options['cc_value'][$elId];
-		                if($elName === 'ID') {
-			                $elName = 'id';
-		                }
-	                } else {
-		                $elName = $options['cc_value'][$elId];
-	                }
-
-	                if($this->isHPOSEnabled()) {
-		                $metaName = 'get'. $options['cc_value'][$elId];
-
-		                if($metaName === 'get_order_currency') {
-			                $metaName = 'get_currency';
-		                }
-
-		                if($metaName === 'get_order_total') {
-			                $metaName = 'get_total';
-		                }
-
-                        if($metaName === 'getpost_status'){
-                            $metaName = 'get_status';
-                        }
-
-		                if(method_exists('WC_Order', $metaName)) {
-			                $data[$options['cc_name'][$elId]] = $internalOrder->$metaName();
-		                } else {
-
-			                if($elName === 'post_date') {
-				                $elName = 'date_created_gmt';
-			                }
-			                else if($elName === 'post_status') {
-				                $elName = 'status';
-			                } else if($elName === 'post_excerpt') {
-				                $elName = 'customer_note';
-			                }
-			                if($elName != 'post_title') {
-				                $data[$options['cc_name'][$elId]] = (strpos($options['cc_value'][$elId], "_") === 0) ? $internalOrder->get_meta($options['cc_value'][$elId]) : $record->{$elName};
-			                } else {
-				                $data[$options['cc_name'][$elId]] = '';
-			                }
-		                }
-	                } else {
-		                $data[$options['cc_name'][$elId]] = (strpos($options['cc_value'][$elId], "_") === 0) ? get_post_meta($orderId, $options['cc_value'][$elId], true) : $record->{$options['cc_value'][$elId]};
-	                }
-	                switch ($options['cc_value'][$elId]) {
-		                case 'ID':
-			                if ($this->isHPOSEnabled()) {
-				                $data[$options['cc_name'][$elId]] = $record->order_id ?? $record->id;
-			                } else {
-				                $data[$options['cc_name'][$elId]] = $record->ID;
-			                }
-			                break;
-		                case 'post_title':
-			                $data[$options['cc_name'][$elId]] = str_replace("&ndash;", '-', $data[$options['cc_name'][$elId]]);
-			                break;
-		                case 'post_date':
-			                if ($this->isHPOSEnabled()) {
-				                $data[$options['cc_name'][$elId]] = prepare_date_field_value($options['cc_settings'][$elId], strtotime($internalOrder->get_date_created()), "Y-m-d H:i:s");
-
-			                } else {
-				                $data[$options['cc_name'][$elId]] = prepare_date_field_value($options['cc_settings'][$elId], get_post_time('U', true, $orderId), "Y-m-d H:i:s");
-			                }
-			                break;
-		                case '_completed_date':
-			                if($this->isHPOSEnabled()) {
-				                $_completed_date = $internalOrder->get_date_completed();
-				                $_completed_date_unix = empty($_completed_date) ? '' : strtotime($_completed_date);
-				                $data[$options['cc_name'][$elId]] = empty($_completed_date_unix) ? '' : prepare_date_field_value($options['cc_settings'][$elId], $_completed_date_unix, "Y-m-d H:i:s");
-			                } else {
-				                $_completed_date = get_post_meta($orderId, '_completed_date', true);
-				                $_completed_date_unix = empty($_completed_date) ? '' : strtotime($_completed_date);
-				                $data[$options['cc_name'][$elId]] = empty($_completed_date_unix) ? '' : prepare_date_field_value($options['cc_settings'][$elId], $_completed_date_unix, "Y-m-d H:i:s");
-			                }
-			                break;
-		                case '_date_paid':
-			                $_paid_date = $internalOrder->get_date_paid();
-			                $_paid_date_unix = empty($_paid_date) ? '' : strtotime($_paid_date);
-
-			                $data[$options['cc_name'][$elId]] = empty($_paid_date_unix) ? '' : prepare_date_field_value($options['cc_settings'][$elId], $_paid_date_unix, "Y-m-d H:i:s");
-
-			                break;
-		                case '_customer_user_email':
-			                if($this->isHPOSEnabled()) {
-				                $data[$options['cc_name'][$elId]] = $record->billing_email;
-			                } else {
-				                $customer_user_id = get_post_meta($orderId, '_customer_user', true);
-				                if ($customer_user_id) {
-					                $user = get_user_by('id', $customer_user_id);
-					                if ($user) {
-						                $data[$options['cc_name'][$elId]] = $user->user_email;
-					                }
-				                }
-				                if (empty($data[$options['cc_name'][$elId]])) $data[$options['cc_name'][$elId]] = get_post_meta($orderId, '_billing_email', true);
-			                }
-			                break;
-
-		                case '_customer_user':
-			                if($this->isHPOSEnabled()) {
-				                $data[$options['cc_name'][$elId]] = $internalOrder->get_customer_id();
-			                } else {
-				                $customer_user_id = get_post_meta($orderId, '_customer_user', true);
-			                }
-
-			                if (empty($data[$options['cc_name'][$elId]])) $data[$options['cc_name'][$elId]] = get_post_meta($orderId, '_billing_email', true);
-
-			                break;
-	                }
 
                         $data[$options['cc_name'][$elId]] = pmxe_filter($data[$options['cc_name'][$elId]], $fieldSnipped);
-
-                        break;
-
-                }
-
-            }
 
             return $data;
         }
 
-        private $additional_articles = array();
 
-        public function export_csv(& $article, & $titles, $record, $options, $elId, $preview)
+
+
+        public function export_csv(&$article, &$titles, $record, $options, $elId, $preview)
         {
-
             if (!self::$is_active) return;
-
-            $data_to_export = $this->prepare_export_data($record, $options, $elId, $preview);
-
-            $implode_delimiter = XmlExportEngine::$implode;
-
-            foreach ($data_to_export as $key => $data) {
-
-                if (in_array($key, array('items', 'taxes', 'shipping', 'coupons', 'surcharge', 'refunds'))) {
-                    if (!empty($data)) {
-                        if ($key == 'items' and ($options['order_item_per_row'] or $options['xml_template_type'] == 'custom')) {
-                            foreach ($data as $item) {
-                                $additional_article = array();
-                                if (!empty($item)) {
-                                    foreach ($item as $item_key => $item_value) {
-                                        $final_key = preg_replace("%\s#\d*%", "", $item_key);
-                                        $additional_article[$final_key] = $item_value;
-                                        if (!empty($this->exclude_from_filling[$item_key])) {
-                                            unset($this->exclude_from_filling[$item_key]);
-                                            $this->exclude_from_filling[$final_key] = 1;
-                                        }
-                                    }
-                                }
-
-                                if (!empty($additional_article)) {
-                                    if (empty($this->additional_articles)) {
-                                        foreach ($additional_article as $item_key => $item_value) {
-                                            $article[$item_key] = $item_value;
-                                        }
-                                    }
-                                    $this->additional_articles[] = $additional_article;
-                                }
-                            }
-                        } else {
-                            foreach ($data as $n => $item) {
-                                if (!empty($item)) {
-                                    foreach ($item as $item_key => $item_value) {
-                                        $final_key = (strpos($item_key, "#") === false and !in_array($key, array('taxes', 'shipping', 'coupons', 'surcharge', 'refunds'))) ? $item_key . " #" . ($n + 1) : $item_key;
-
-                                        if (!isset($article[$final_key])) {
-                                            $article[$final_key] = $item_value;
-                                        } else {
-                                            $article[$final_key] .= $implode_delimiter . $item_value;
-                                        }
-                                        // if ( ! in_array($final_key, $titles) ) $titles[] = $final_key;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    // $article[$key] = $data;
-                    wp_all_export_write_article($article, $key, $data);
-                    // if ( ! in_array($key, $titles) ) $titles[] = $key;
-                }
+            foreach ($this->prepare_export_data($record, $options, $elId, $preview) as $key => $data) {
+                if (!in_array($key, array('items', 'taxes', 'shipping', 'coupons', 'surcharge', 'refunds'))) wp_all_export_write_article($article, $key, $data);
             }
         }
 
         public function filter_csv_rows($articles, $options)
         {
-
-            if (!empty($this->additional_articles) and ($options['order_item_per_row'] or $options['xml_template_type'] == 'custom')) {
-                $base_article = $articles[count($articles) - 1];
-                array_shift($this->additional_articles);
-                if (!empty($this->additional_articles)) {
-                    foreach ($this->additional_articles as $article) {
-                        if ($options['order_item_fill_empty_columns'] and $options['export_to'] == 'csv') {
-                            if (!empty($this->exclude_from_filling)) {
-                                foreach ($this->exclude_from_filling as $key => $value) {
-                                    $article[$key] = isset($article[$key]) ? $article[$key] : '';
-                                }
-                            }
-                            foreach ($article as $key => $value) {
-                                unset($base_article[$key]);
-                            }
-                            $articles[] = @array_merge($base_article, $article);
-                        } else {
-                            $articles[] = $article;
-                        }
-                    }
-                    $this->additional_articles = array();
-                }
-            }
-
             return $articles;
         }
 
-        public function get_element_header(& $headers, $options, $element_key)
+        // Compatibility headers for saved free exports, including their empty paid columns.
+        public function get_element_header(&$headers, $options, $element_key)
         {
-
-            switch ($options['cc_value'][$element_key]) {
-                // Rate Code (per tax)
-                case 'tax_order_item_name':
-                    // Rate Percentage (per tax)
-                case 'tax_rate':
-                    // Amount (per tax)
-                case 'tax_amount':
-                    if (!empty(self::$orders_data['taxes'])) {
-                        foreach (self::$orders_data['taxes'] as $tax) {
-                            // $friendly_name = str_replace("per tax", $this->get_rate_friendly_name($tax->order_item_id), $options['cc_name'][$element_key]);
-                            $friendly_name = str_replace(" (per tax)", "", $options['cc_name'][$element_key]);
-                            if (!in_array($friendly_name, $headers)) $headers[] = $friendly_name;
-                        }
-                    } else {
-                        $friendly_name = str_replace(" (per tax)", "", $options['cc_name'][$element_key]);
-                        if (!in_array($friendly_name, $headers)) $headers[] = $friendly_name;
-                    }
-                    if ($options['cc_value'][$element_key] == 'tax_rate' && !in_array('Rate Name', $headers)) {
-                        $headers[] = 'Rate Name';
-                    }
-                    break;
-                // Discount Amount (per coupon)
-                case 'discount_amount':
-
-                    if (!empty(self::$orders_data['coupons'])) {
-                        foreach (self::$orders_data['coupons'] as $coupon) {
-                            // $friendly_name = str_replace("per coupon", $coupon->order_item_name, $options['cc_name'][$element_key]);
-                            $friendly_name = str_replace("(per coupon)", "", $options['cc_name'][$element_key]);
-                            if (!in_array($friendly_name, $headers)) $headers[] = $friendly_name;
-                            if (!in_array("Coupon Code", $headers)) $headers[] = "Coupon Code";
-                        }
-                    } else {
-                        $friendly_name = str_replace("(per coupon)", "", $options['cc_name'][$element_key]);
-                        if (!in_array($friendly_name, $headers)) $headers[] = $friendly_name;
-                        if (!in_array("Coupon Code", $headers)) $headers[] = "Coupon Code";
-                    }
-
-                    break;
-                // Fee Amount (per surcharge)
-                case 'fee_line_total':
-
-                    if (!empty(self::$orders_data['fees'])) {
-                        foreach (self::$orders_data['fees'] as $fee) {
-                            // $friendly_name = str_replace("Amount (per surcharge)", "(" . $fee->order_item_name . ")", $options['cc_name'][$element_key]);
-                            $friendly_name = str_replace(" (per surcharge)", "", $options['cc_name'][$element_key]);
-                            if (!in_array($friendly_name, $headers)) $headers[] = $friendly_name;
-                            if (!in_array("Fee Name", $headers)) $headers[] = "Fee Name";
-                        }
-                    } else {
-                        $friendly_name = str_replace(" (per surcharge)", "", $options['cc_name'][$element_key]);
-                        if (!in_array($friendly_name, $headers)) $headers[] = $friendly_name;
-                        if (!in_array("Fee Name", $headers)) $headers[] = "Fee Name";
-                    }
-
-                    break;
-
-                // Product Variation Details
-                case '__product_variation':
-
-                    if (!empty(self::$orders_data['line_items_max_count']) and !empty(self::$orders_data['variations'])) {
-                        if ($options['order_item_per_row'] or $options['xml_template_type'] == 'custom') {
-                            foreach (self::$orders_data['variations'] as $variation) {
-                                $friendly_name = $options['cc_name'][$element_key] . " (" . sanitize_title(str_replace("pa_", "", $variation->meta_key)) . ")";
-                                if (!in_array($friendly_name, $headers)) $headers[] = $friendly_name;
-                            }
-                        } else {
-                            for ($i = 1; $i <= self::$orders_data['line_items_max_count']; $i++) {
-                                foreach (self::$orders_data['variations'] as $variation) {
-                                    $friendly_name = $options['cc_name'][$element_key] . " #" . $i . " (" . sanitize_title(str_replace("pa_", "", $variation->meta_key)) . ")";
-                                    if (!in_array($friendly_name, $headers)) $headers[] = $friendly_name;
-                                }
-                            }
-                        }
-                    }
-
-                    break;
-
-                default:
-
-                    switch ($options['cc_options'][$element_key]) {
-                        // Order's product basic data headers
-                        case 'items':
-
-                            if ($options['order_item_per_row'] or $options['xml_template_type'] == 'custom') {
-                                if (!in_array($options['cc_name'][$element_key], $headers)) $headers[] = $options['cc_name'][$element_key];
-                            } else {
-                                if (!empty(self::$orders_data['line_items_max_count'])) {
-                                    for ($i = 1; $i <= self::$orders_data['line_items_max_count']; $i++) {
-                                        $friendly_name = $options['cc_name'][$element_key] . " #" . $i;
-                                        if (!in_array($friendly_name, $headers)) $headers[] = $friendly_name;
-                                    }
-                                }
-                            }
-
-                            break;
-
-                        default:
-
-                            // Order's product advanced data headers
-                            if (strpos($options['cc_label'][$element_key], 'item_data__') !== false) {
-                                $element_label = str_replace("item_data__", "", $options['cc_label'][$element_key]);
-
-                                $element_headers = array();
-
-                                $element_name = (!empty($options['cc_name'][$element_key])) ? $options['cc_name'][$element_key] : 'untitled_' . $element_key;
-
-                                switch ($options['cc_type'][$element_key]) {
-                                    case 'woo':
-
-                                        XmlExportEngine::$woo_export->get_element_header($element_headers, $options, $element_key);
-
-                                        break;
-
-                                    case 'acf':
-
-                                        if (!empty($this->acfs)) {
-                                            $single_acf_field = array_shift($this->acfs);
-                                            if (is_array($single_acf_field)) {
-                                                foreach ($single_acf_field as $acf_header) {
-                                                    if (!in_array($acf_header, $element_headers)) $element_headers[] = $acf_header;
-                                                }
-                                            } else {
-                                                if (!in_array($single_acf_field, $element_headers)) $element_headers[] = $single_acf_field;
-                                            }
-                                        }
-
-                                        break;
-
-                                    default:
-
-                                        if (!in_array($element_name, $element_headers)) {
-                                            $element_headers[] = $element_name;
-                                        } else {
-                                            $is_added = false;
-                                            $i = 0;
-                                            do {
-                                                $new_element_name = $element_name . '_' . md5($i);
-
-                                                if (!in_array($new_element_name, $element_headers)) {
-                                                    $element_headers[] = $new_element_name;
-                                                    $is_added = true;
-                                                }
-
-                                                $i++;
-                                            } while (!$is_added);
-                                        }
-
-                                        // $element_headers[] = $element_name;
-
-                                        break;
-                                }
-
-                                if (!empty($element_headers)) {
-                                    foreach ($element_headers as $header) {
-                                        if ($options['order_item_per_row'] or $options['xml_template_type'] == 'custom') {
-                                            if (!in_array($header, $headers)) $headers[] = $header;
-                                        } else {
-                                            if (!empty(self::$orders_data['line_items_max_count'])) {
-                                                for ($i = 1; $i <= self::$orders_data['line_items_max_count']; $i++) {
-                                                    $friendly_name = $header . " #" . $i;
-                                                    if (!in_array($friendly_name, $headers)) $headers[] = $friendly_name;
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            } else {
-                                if (!in_array($options['cc_name'][$element_key], $headers)) {
-                                    $headers[] = $options['cc_name'][$element_key];
-                                } else {
-                                    $is_added = false;
-                                    $i = 0;
-                                    do {
-                                        $new_element_name = $options['cc_name'][$element_key] . '_' . md5($i);
-
-                                        if (!in_array($new_element_name, $headers)) {
-                                            $headers[] = $new_element_name;
-                                            $is_added = true;
-                                        }
-
-                                        $i++;
-                                    } while (!$is_added);
-                                }
-                            }
-
-                            break;
-                    }
-
-                    break;
-
+            $value = $options['cc_value'][$element_key];
+            $name = $options['cc_name'][$element_key];
+            $add = function($header) use (&$headers) { if (!in_array($header, $headers)) $headers[] = $header; };
+            // Saved free templates can include these empty columns.
+            if (in_array($value, array('tax_order_item_name', 'tax_rate', 'tax_amount'))) {
+                $add(str_replace(' (per tax)', '', $name));
+                if ($value === 'tax_rate') $add('Rate Name');
+                return;
             }
-
-        }
-
-        public function get_rate_friendly_name($order_item_id)
-        {
-
-            global $wpdb;
-            $table_prefix = $wpdb->prefix;
-
-            $rate_details = null;
-            $meta_data = $wpdb->get_results("SELECT * FROM {$table_prefix}woocommerce_order_itemmeta WHERE order_item_id = {$order_item_id}", ARRAY_A);
-            foreach ($meta_data as $meta) {
-                if ($meta['meta_key'] == 'rate_id') {
-                    $rate_id = $meta['meta_value'];
-                    $rate_details = $wpdb->get_row("SELECT * FROM {$table_prefix}woocommerce_tax_rates WHERE tax_rate_id = {$rate_id}");
-                    break;
+            if ($value === 'discount_amount' || $value === 'fee_line_total') {
+                $add(str_replace($value === 'discount_amount' ? '(per coupon)' : ' (per surcharge)', '', $name));
+                $add($value === 'discount_amount' ? 'Coupon Code' : 'Fee Name');
+                return;
+            }
+            $per_row = $options['order_item_per_row'] || $options['xml_template_type'] === 'custom';
+            $count = empty(self::$orders_data['line_items_max_count']) ? 0 : self::$orders_data['line_items_max_count'];
+            if ($value === '__product_variation') {
+                if ($count && !empty(self::$orders_data['variations'])) {
+                    for ($n = 1; $n <= ($per_row ? 1 : $count); $n++) {
+                        foreach (self::$orders_data['variations'] as $variation) {
+                            $add($name . ($per_row ? '' : ' #' . $n) . ' (' . sanitize_title(str_replace('pa_', '', $variation->meta_key)) . ')');
+                        }
+                    }
                 }
+                return;
             }
-
-            return $rate_details ? $rate_details->tax_rate_name : '';
-
+            if ($options['cc_options'][$element_key] === 'items' || strpos($options['cc_label'][$element_key], 'item_data__') !== false) {
+                $element_headers = array();
+                if ($options['cc_options'][$element_key] === 'items') {
+                    $element_headers[] = $name;
+                } elseif ($options['cc_type'][$element_key] === 'woo') {
+                    XmlExportEngine::$woo_export->get_element_header($element_headers, $options, $element_key);
+                } elseif ($options['cc_type'][$element_key] !== 'acf') {
+                    $element_headers[] = !empty($name) ? $name : 'untitled_' . $element_key;
+                }
+                foreach ($element_headers as $header) {
+                    for ($n = 1; $n <= ($per_row ? 1 : $count); $n++) $add($header . ($per_row ? '' : ' #' . $n));
+                }
+                return;
+            }
+            if (!in_array($name, $headers)) {
+                $headers[] = $name;
+            } else {
+                $i = 0;
+                do { $header = $name . '_' . md5($i++); } while (in_array($header, $headers));
+                $headers[] = $header;
+            }
         }
+
+
 
         public function export_xml(& $xmlWriter, $record, $options, $elId, $preview)
         {
 
             if (!self::$is_active) return;
 
-	        if($this->isHPOSEnabled()) {
-		        $orderId = $record->order_id ?? $record->id;
-	        } else {
-		        $orderId = $record->ID;
-	        }
+            if($this->isHPOSEnabled()) {
+                $orderId = $record->order_id ?? $record->id;
+            } else {
+                $orderId = $record->ID;
+            }
 
             $data_to_export = $this->prepare_export_data($record, $options, $elId, $preview);
 
             foreach ($data_to_export as $key => $data) {
+                if (in_array($key, array('items', 'taxes', 'shipping', 'coupons', 'surcharge', 'refunds'))) continue;
 
-                if (in_array($key, array('items', 'taxes', 'shipping', 'coupons', 'surcharge', 'refunds'))) {
-                    if (!empty($data)) {
-                        $xmlWriter->startElement('Order' . ucfirst($key));
-                        foreach ($data as $item) {
-                            if (!empty($item)) {
-                                $xmlWriter->startElement(preg_replace("%(s|es)$%", "", ucfirst($key)));
-                                foreach ($item as $item_key => $item_value) {
-                                    $element_name_ns = '';
-                                    $element_name = str_replace("-", "_", preg_replace('/[^a-z0-9:_]/i', '', preg_replace("%#\d*%", "", $item_key)));
-                                    if (strpos($element_name, ":") !== false) {
-                                        $element_name_parts = explode(":", $element_name);
-                                        $element_name_ns = (empty($element_name_parts[0])) ? '' : $element_name_parts[0];
-                                        $element_name = (empty($element_name_parts[1])) ? 'untitled_' . $elId : $element_name_parts[1];
-                                    }
-                                    $xmlWriter->beginElement($element_name_ns, $element_name, null);
-                                    $xmlWriter->writeData($item_value, $element_name);
-                                    $xmlWriter->closeElement();
-                                    // $xmlWriter->writeElement(str_replace("-", "_", sanitize_title(preg_replace("%#\d%", "", $item_key))), $item_value);
-                                }
-                                $xmlWriter->closeElement();
-                            }
-                        }
-                        $xmlWriter->closeElement();
-                    }
-                } else {
+
                     $element_name_ns = '';
                     $element_name = str_replace("-", "_", preg_replace('/[^a-z0-9:_]/i', '', $key));
                     if (strpos($element_name, ":") !== false) {
@@ -878,7 +468,7 @@ if (!class_exists('XmlExportWooCommerceOrder')) {
                     $xmlWriter->closeElement();
 
                     $xmlWriter = apply_filters('wp_all_export_add_after_element', $xmlWriter, $element_name, XmlExportEngine::$exportID, $orderId);
-                }
+
             }
         }
 
@@ -923,7 +513,7 @@ if (!class_exists('XmlExportWooCommerceOrder')) {
 
                             if (!$export->options['order_include_all_coupons']) {
                                 $whereClause = " AND {$table_prefix}posts.post_title IN (" . $wpdb->prepare("SELECT order_item_name FROM {$table_prefix}woocommerce_order_items 
-						WHERE {$table_prefix}woocommerce_order_items.order_item_type = %s AND {$table_prefix}woocommerce_order_items.order_id IN (" . $in_orders . ") GROUP BY order_item_name", 'coupon') . ")";
+                        WHERE {$table_prefix}woocommerce_order_items.order_item_type = %s AND {$table_prefix}woocommerce_order_items.order_id IN (" . $in_orders . ") GROUP BY order_item_name", 'coupon') . ")";
                             }
                         }
 
@@ -1017,11 +607,13 @@ if (!class_exists('XmlExportWooCommerceOrder')) {
             if (!self::$is_active) return;
 
             foreach (self::$order_sections as $slug => $section) :
-                if (!empty($section['meta']) or !empty($section['additional'])):
+                if ($slug === 'addons') {
+                    foreach (XmlExportEngine::get_addons() as $addon) do_action("pmxe_render_{$addon}_addon", $i);
+                } else if (!empty($section['meta']) or !empty($section['additional'])):
                     ?>
                     <p class="wpae-available-fields-group"><?php echo esc_html($section['title']); ?><span
                                 class="wpae-expander">+</span></p>
-                    <?php if ($slug != 'items' && $slug != 'taxes' && $slug != 'fees' && $slug != 'notes' && $slug != 'refunds') { ?>
+                    <?php if (class_exists('Pmwe\\Pro\\Orders\\OrderSections') || ($slug != 'items' && $slug != 'taxes' && $slug != 'fees' && $slug != 'notes' && $slug != 'refunds')) { ?>
                     <div class="wpae-custom-field">
                         <ul>
                             <?php if (!empty($section['meta'])): ?>
@@ -1204,15 +796,18 @@ if (!class_exists('XmlExportWooCommerceOrder')) {
 
             if (!self::$is_active) return;
 
+            if (!class_exists('Pmwe\\Pro\\Orders\\OrderSections')) {
             unset(self::$order_sections['items']);
             unset(self::$order_sections['taxes']);
             unset(self::$order_sections['fees']);
             unset(self::$order_sections['notes']);
             unset(self::$order_sections['refunds']);
+            }
             ?>
             <select class="wp-all-export-chosen-select" name="column_value_type" style="width:350px;">
                 <?php
                 foreach (self::$order_sections as $slug => $section) :
+                    if (!isset($section['title'])) continue;
                     ?>
                     <optgroup label="<?php echo esc_attr($section['title']); ?>">
                         <?php
@@ -1258,7 +853,7 @@ if (!class_exists('XmlExportWooCommerceOrder')) {
 
                 endforeach;
 
-                if (XmlExportEngine::get_addons_service()->isAcfAddonActive()) {
+                if (XmlExportEngine::get_addons_service()->isAcfAddonActive() && (!class_exists('Pmwe\\Pro\\Orders\\OrderSections') || !apply_filters('wp_all_export_disable_acf', false))) {
                     // Render Available ACF
                     XmlExportEngine::$acf_export->render_new_field();
                 }
@@ -1336,6 +931,10 @@ if (!class_exists('XmlExportWooCommerceOrder')) {
         public function available_sections()
         {
 
+            if (class_exists('Pmwe\\Pro\\Orders\\OrderSections')) {
+                return $this->paid_sections();
+            }
+
             $sections = array(
                 'order' => array(
                     'title' => __('Order', 'wp_all_export_plugin'),
@@ -1410,6 +1009,7 @@ if (!class_exists('XmlExportWooCommerceOrder')) {
                 '_order_total' => __('Order Total', 'wp_all_export_plugin')
             );
 
+            if (class_exists('Pmwe\\Pro\\Orders\\OrderSections')) $data = \Pmwe\Pro\Orders\OrderSections::order_fields($data);
             return apply_filters('wp_all_export_available_order_data_filter', $data);
         }
 
@@ -1505,6 +1105,14 @@ if (!class_exists('XmlExportWooCommerceOrder')) {
 
         public static function prepare_import_template($exportOptions, &$templateOptions, $element_name, $ID)
         {
+            if (class_exists('Pmwe\\Pro\\Orders\\OrderSections')) {
+                return \Pmwe\Pro\Orders\OrderSections::prepare_import_template($exportOptions, $templateOptions, $element_name, $ID);
+            }
+            return self::prepare_free_import_template($exportOptions, $templateOptions, $element_name, $ID);
+        }
+
+        public static function prepare_free_import_template($exportOptions, &$templateOptions, $element_name, $ID)
+        {
 
             if (!self::$is_active) return;
 
@@ -1574,154 +1182,10 @@ if (!class_exists('XmlExportWooCommerceOrder')) {
                     $templateOptions['pmwi_order']['is_update_payment'] = 1;
                     break;
 
-                case '__product_sku':
-                    $templateOptions['pmwi_order']['is_update_products'] = 1;
-                    $templateOptions['pmwi_order']['products_repeater_mode'] = $options['export_to'];
-                    if ($is_xml_template) {
-                        $templateOptions['pmwi_order']['products_repeater_mode_foreach'] = '{OrderItems[1]/Item}';
-                        $templateOptions['pmwi_order']['products'][0]['sku'] = '{' . $element_name . '[1]}';
-                    } else {
-                        $templateOptions['pmwi_order']['products_repeater_mode_separator'] = $implode_delimiter;
-
-                        if ($options['order_item_per_row'] or $options['xml_template_type'] == 'custom') {
-                            $templateOptions['pmwi_order']['products'][0]['sku'] = '{' . $element_name . '[1]}';
-                        } else {
-                            $templateOptions['pmwi_order']['products'][0]['sku'] = '{' . $element_name . '1[1]}';
-                        }
-                    }
-                    break;
-
-                case '_qty':
-
-                    if ($is_xml_template) {
-                        $templateOptions['pmwi_order']['products'][0]['qty'] = '{' . $element_name . '[1]}';
-                    } else {
-                        $templateOptions['pmwi_order']['products_repeater_mode_separator'] = $implode_delimiter;
-
-                        if ($options['order_item_per_row'] or $options['xml_template_type'] == 'custom') {
-                            $templateOptions['pmwi_order']['products'][0]['qty'] = '{' . $element_name . '[1]}';
-                        } else {
-                            $templateOptions['pmwi_order']['products'][0]['qty'] = '{' . $element_name . '1[1]}';
-                        }
-                    }
-                    break;
-
-                // prepare template for fee line items
-                case 'fee_line_total':
-                    $templateOptions['pmwi_order']['is_update_fees'] = 1;
-                    $templateOptions['pmwi_order']['fees_repeater_mode'] = $options['export_to'];
-                    if ($is_xml_template) {
-                        $templateOptions['pmwi_order']['fees_repeater_mode_foreach'] = '{OrderSurcharge[1]/Surcharge}';
-                        $templateOptions['pmwi_order']['fees'][0]['name'] = '{FeeName[1]}';
-                        $templateOptions['pmwi_order']['fees'][0]['amount'] = '{' . $element_name . '[1]}';
-                    } else {
-                        $templateOptions['pmwi_order']['fees_repeater_mode_separator'] = $implode_delimiter;
-                        $templateOptions['pmwi_order']['fees'][0]['name'] = '{feename[1]}';
-                        $templateOptions['pmwi_order']['fees'][0]['amount'] = '{' . $element_name . '[1]}';
-                    }
-                    break;
-
-                // prepare template for coupon line items
-                case 'discount_amount':
-                    $templateOptions['pmwi_order']['is_update_coupons'] = 1;
-                    $templateOptions['pmwi_order']['coupons_repeater_mode'] = $options['export_to'];
-                    $templateOptions['pmwi_order']['coupons'][0]['amount_tax'] = '';
-                    if ($is_xml_template) {
-                        $templateOptions['pmwi_order']['coupons_repeater_mode_foreach'] = '{OrderCoupons[1]/Coupon}';
-                        $templateOptions['pmwi_order']['coupons'][0]['code'] = '{CouponCode[1]}';
-                        $templateOptions['pmwi_order']['coupons'][0]['amount'] = '[str_replace("-","",{' . $element_name . '[1]})]';
-                    } else {
-                        $templateOptions['pmwi_order']['coupons_repeater_mode_separator'] = $implode_delimiter;
-                        $templateOptions['pmwi_order']['coupons'][0]['code'] = '{couponcode[1]}';
-                        $templateOptions['pmwi_order']['coupons'][0]['amount'] = '[str_replace("-","",{' . $element_name . '[1]})]';
-                    }
-                    break;
-
-                // prepare template for shipping line items
-                case 'shipping_order_item_name':
-                    $templateOptions['pmwi_order']['is_update_shipping'] = 1;
-                    $templateOptions['pmwi_order']['shipping_repeater_mode'] = $options['export_to'];
-                    $templateOptions['pmwi_order']['shipping'][0]['name'] = '{' . $element_name . '[1]}';
-                    $templateOptions['pmwi_order']['shipping'][0]['class'] = 'xpath';
-                    $templateOptions['pmwi_order']['shipping'][0]['class_xpath'] = '{' . $element_name . '[1]}';
-
-                    if ($is_xml_template) {
-                        $templateOptions['pmwi_order']['shipping_repeater_mode_foreach'] = '{OrderShipping[1]/Shipping}';
-                    } else {
-                        $templateOptions['pmwi_order']['shipping_repeater_mode_separator'] = $implode_delimiter;
-                    }
-                    break;
-                // shipping cost
-                case '_order_shipping':
-                    $templateOptions['pmwi_order']['shipping'][0]['amount'] = '{' . $element_name . '[1]}';
-                    break;
-
-                // prepare template for tax line items
-                case 'tax_order_item_name':
-                    $templateOptions['pmwi_order']['is_update_taxes'] = 1;
-                    $templateOptions['pmwi_order']['taxes_repeater_mode'] = $options['export_to'];
-                    $templateOptions['pmwi_order']['taxes'][0]['shipping_tax_amount'] = '';
-                    $templateOptions['pmwi_order']['taxes'][0]['code'] = 'xpath';
-                    $templateOptions['pmwi_order']['taxes'][0]['code_xpath'] = '{' . str_replace("pertax", "", $element_name) . '[1]}';
-
-                    if ($is_xml_template) {
-                        $templateOptions['pmwi_order']['taxes_repeater_mode_foreach'] = '{OrderTaxes[1]/Tax}';
-                    } else {
-                        $templateOptions['pmwi_order']['taxes_repeater_mode_separator'] = $implode_delimiter;
-                    }
-                    break;
-
-                case 'tax_rate':
-                    $templateOptions['pmwi_order']['taxes'][0]['tax_code'] = 'xpath';
-                    $templateOptions['pmwi_order']['taxes'][0]['tax_code_xpath'] = '{ratename[1]}';
-                    break;
-
-                case 'tax_amount':
-                    $templateOptions['pmwi_order']['taxes'][0]['tax_amount'] = '{' . str_replace("pertax", "", $element_name) . '[1]}';
-                    break;
-
-                // order notes
-                case 'comment_content':
-                case 'comment_date':
-                    $templateOptions['pmwi_order']['is_update_notes'] = 1;
-                    $templateOptions['pmwi_order']['notes_repeater_mode'] = 'csv';
-                    $templateOptions['pmwi_order']['notes_repeater_mode_separator'] = $implode_delimiter;
-                    $templateOptions['pmwi_order']['notes'][0][str_replace('comment_', '', $element_type)] = '{' . $element_name . '[1]}';
-                    break;
-                case 'visibility':
-                    $templateOptions['pmwi_order']['notes'][0]['visibility'] = 'xpath';
-                    $templateOptions['pmwi_order']['notes'][0]['visibility_xpath'] = '{' . $element_name . '[1]}';
-                    break;
-                case 'comment_author':
-                    $templateOptions['pmwi_order']['notes'][0]['username'] = '{' . $element_name . '[1]}';
-                    break;
-                case 'comment_author_email':
-                    $templateOptions['pmwi_order']['notes'][0]['email'] = '{' . $element_name . '[1]}';
-                    break;
                 // Order Total
                 case '_order_total':
                     $templateOptions['pmwi_order']['order_total_logic'] = 'manually';
                     $templateOptions['pmwi_order']['order_total_xpath'] = '{' . $element_name . '[1]}';
-                    break;
-                // Order Refunds
-                case 'refund_amount':
-                case 'refund_reason':
-                case 'refund_date':
-                    $templateOptions['pmwi_order']['is_update_refunds'] = 1;
-                    if ($is_xml_template) {
-                        $templateOptions['pmwi_order']['order_' . $element_type] = '{OrderRefunds[1]/Refund/' . $element_name . '[1]}';
-                    } else {
-                        $templateOptions['pmwi_order']['order_' . $element_type] = '{' . $element_name . '[1]}';
-                    }
-                    break;
-                case 'refund_author_email':
-                    $templateOptions['pmwi_order']['order_refund_issued_email'] = '{' . $element_name . '[1]}';
-                    $templateOptions['pmwi_order']['order_refund_issued_match_by'] = 'email';
-                    if ($is_xml_template) {
-                        $templateOptions['pmwi_order']['order_refund_issued_email'] = '{OrderRefunds[1]/Refund/' . $element_name . '[1]}';
-                    } else {
-                        $templateOptions['pmwi_order']['order_refund_issued_email'] = '{' . $element_name . '[1]}';
-                    }
                     break;
                 default:
                     if (in_array($element_type, $billing_keys)) {
@@ -1759,13 +1223,35 @@ if (!class_exists('XmlExportWooCommerceOrder')) {
             return isset($this->{$key}) ? $this->{$key} : $default;
         }
 
-	    /**
-	     * @return mixed
-	     */
-	    public function isHPOSEnabled()
-	    {
-		    return class_exists('Automattic\WooCommerce\Utilities\OrderUtil') && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
-	    }
+        protected function get_hpos_order_title($order)
+        {
+            if (!$order) {
+                return '';
+            }
+
+            $orderId = $order->get_id();
+            if ('shop_order' === get_post_type($orderId)) {
+                $title = get_post_field('post_title', $orderId);
+                if (is_string($title) && '' !== $title) {
+                    return $title;
+                }
+            }
+
+            $created = $order->get_date_created();
+            if (!$created) {
+                return '';
+            }
+
+            return 'Order &ndash; ' . gmdate('M d, Y @ h:i A', $created->getTimestamp());
+        }
+
+        /**
+         * @return mixed
+         */
+        public function isHPOSEnabled()
+        {
+            return class_exists('Automattic\WooCommerce\Utilities\OrderUtil') && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+        }
 
     }
 }

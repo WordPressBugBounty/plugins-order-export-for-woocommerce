@@ -1,6 +1,6 @@
 <?php
 
-if ( ! class_exists('XmlExportWooCommerce') )
+if ( ! class_exists('XmlExportWooCommerce', false) )
 {
 	final class XmlExportWooCommerce
 	{
@@ -44,7 +44,7 @@ if ( ! class_exists('XmlExportWooCommerce') )
 			);
 
 			$this->wooCommerceVersion = new \Pmwoe\App\Service\WooCommerceVersion();
-			$this->_product_data = array('_sku', '_price', '_regular_price','_sale_price', '_stock_status', '_stock', '_product_url', 'total_sales', 'attributes');
+			$this->_product_data = array('_sku', '_price', '_regular_price','_sale_price', '_stock_status', '_stock', '_product_url', 'total_sales');
 
 			// Old way of managing visibility
             if(!\Pmwoe\App\Service\WooCommerceVersion::isWooCommerceNewerThan('3.0')) {
@@ -82,40 +82,11 @@ if ( ! class_exists('XmlExportWooCommerce') )
 
             global $wp_taxonomies;
 
-            $max_input_vars = @ini_get('max_input_vars');
-            if (empty($max_input_vars)) $max_input_vars = 100;
-            foreach ($wp_taxonomies as $key => $obj) {	if (in_array($obj->name, array('nav_menu'))) continue;
-
-              if (strpos($obj->name, "pa_") === 0 and strlen($obj->name) > 3 ){
-
-                  if ( count($this->init_fields) < $max_input_vars / 10 ){
-                      $this->init_fields[] = array(
-                          'name'  => $obj->label,
-                          'label' => $obj->name,
-                          'type'  => 'attr'
-                      );
-                  }
-              }
+            if (class_exists('Pmwe\\Pro\\Products\\Attributes')) {
+                $this->_product_data = array('_sku', '_global_unique_id', '_price', '_regular_price', '_sale_price', '_stock_status', '_stock', '_product_url', 'total_sales', 'attributes');
+                if (!$this->wooCommerceVersion->isWooCommerceNewerThan('3.0')) $this->_product_data[] = '_visibility';
+                $this->init_fields = (new \Pmwe\Pro\Products\Attributes())->init_fields($this->init_fields);
             }
-
-            if ( ! empty(self::$products_data['attributes']))
-            {
-              foreach (self::$products_data['attributes'] as $attribute) {
-                  if ( count($this->init_fields) < $max_input_vars / 10 ) {
-                      $this->init_fields[] = $this->fix_titles(array(
-                          'name' => str_replace('attribute_', '', $attribute->meta_key),
-                          'label' => $attribute->meta_key,
-                          'type' => 'cf'
-                      ));
-                  }
-              }
-            }
-
-            $this->init_fields[] = array(
-                'name' => 'Product Attributes',
-                'label' => '_product_attributes',
-                'type' => 'woo'
-            );
 
 			add_filter("wp_all_export_init_fields",    		array( &$this, "filter_init_fields"), 10, 1);
 			add_filter("wp_all_export_default_fields", 		array( &$this, "filter_default_fields"), 10, 1);
@@ -263,49 +234,17 @@ if ( ! class_exists('XmlExportWooCommerce') )
 							}
 						}
 					}
-					return $advanced_fields;
+					if (class_exists('Pmwe\\Pro\\Products\\Attributes')) $advanced_fields = \Pmwe\Pro\Products\Attributes::advanced_field_settings($advanced_fields);
+                    return $advanced_fields;
 				}
 
-				protected function get_fields_for_product_attributes_section()
-				{
-					$attributes_fields = array();
-
-					if ( empty(self::$_existing_attributes) )
-					{
-						global $wp_taxonomies;
-
-						foreach ($wp_taxonomies as $key => $obj) {	if (in_array($obj->name, array('nav_menu'))) continue;
-
-							if (strpos($obj->name, "pa_") === 0 and strlen($obj->name) > 3 and ! in_array($obj->name, self::$_existing_attributes))
-								self::$_existing_attributes[] = $obj->name;
-						}
-					}
-
-					if ( ! empty(self::$_existing_attributes) )
-					{
-						foreach (self::$_existing_attributes as $key => $tx_name) {
-							$tx = get_taxonomy($tx_name);
-                            $attributes_fields[] = array(
-                                  'name'  => $tx->label,
-                                  'label' => $tx_name,
-                                  'type'  => 'attr'
-                            );
-						}
-					}
-
-					if ( ! empty(self::$products_data['attributes']))
-					{
-						foreach (self::$products_data['attributes'] as $attribute) {
-							$attributes_fields[] = $this->fix_titles(array(
-								'name'  => str_replace('attribute_', '', $attribute->meta_key),
-								'label' => $attribute->meta_key,
-								'type'  => 'cf'
-							));
-						}
-					}
-
-					return $attributes_fields;
-				}
+        protected function get_fields_for_product_attributes_section()
+        {
+            if (class_exists('Pmwe\\Pro\\Products\\Attributes')) {
+                return (new \Pmwe\Pro\Products\Attributes())->get_fields_for_product_attributes_section();
+            }
+            return ['Id' => 'id'];
+        }
 
 			/**
 			*
@@ -468,13 +407,12 @@ if ( ! class_exists('XmlExportWooCommerce') )
 			{
 
 				self::$products_data = array();
+                if (class_exists('Pmwe\\Pro\\Products\\Attributes')) {
+                    $attributes = new \Pmwe\Pro\Products\Attributes();
+                    $attributes->init_additional_data();
+                    self::$products_data = $attributes::$products_data;
+                }
 
-				global $wpdb;
-
-				$table_prefix = $wpdb->prefix;
-
-				self::$products_data['attributes'] = $wpdb->get_results($wpdb->prepare("SELECT DISTINCT meta_key FROM {$table_prefix}postmeta 
-						WHERE {$table_prefix}postmeta.meta_key LIKE %s AND {$table_prefix}postmeta.meta_key NOT LIKE %s", 'attribute_%', 'attribute_pa_%'));
 
 				if ( ! empty(PMXE_Plugin::$session) )
 				{
@@ -586,86 +524,11 @@ if ( ! class_exists('XmlExportWooCommerce') )
 				switch ($element_value)
 				{
 					case 'attributes':
-						$_product_attributes = (empty($record->post_parent)) ? get_post_meta($record->ID, '_product_attributes', true) : get_post_meta($record->post_parent, '_product_attributes', true);
-
-						if ( empty(self::$_existing_attributes) )
-						{
-							global $wp_taxonomies;
-
-							foreach ($wp_taxonomies as $key => $obj) {	if (in_array($obj->name, array('nav_menu'))) continue;
-
-								if (strpos($obj->name, "pa_") === 0 and strlen($obj->name) > 3 and ! in_array($obj->name, self::$_existing_attributes))
-									self::$_existing_attributes[] = $obj->name;
-							}
-						}
-
-						// combine taxonomies attributes
-						if ( ! empty(self::$_existing_attributes))
-						{
-							foreach (self::$_existing_attributes as $taxonomy_slug) {
-
-								$taxonomy = get_taxonomy($taxonomy_slug);
-
-                                $taxonomy_slug_xpath = str_replace("-", "_", $taxonomy_slug);
-								$data['Attribute Name (' . $taxonomy_slug_xpath . ')'] = $taxonomy->labels->singular_name;
-								$data['Attribute In Variations (' . $taxonomy_slug_xpath . ')'] = (!empty($_product_attributes[strtolower(urlencode($taxonomy_slug))]['is_variation'])) ? "yes" : "no";
-								$data['Attribute Is Visible (' . $taxonomy_slug_xpath . ')']    = (!empty($_product_attributes[strtolower(urlencode($taxonomy_slug))]['is_visible'])) ? "yes" : "no";
-								$data['Attribute Is Taxonomy (' . $taxonomy_slug_xpath . ')']   = (!empty($_product_attributes[strtolower(urlencode($taxonomy_slug))]['is_taxonomy'])) ? "yes" : "no";
-
-								$element_name = 'Attribute Value (' . $taxonomy_slug_xpath . ')';
-
-								if ($record->post_parent == 0)
-								{
-                                  if (isset($_product_attributes[strtolower(urlencode($taxonomy_slug))]['value'])) {
-                                    $txes_list = get_the_terms($record->ID, $taxonomy_slug);
-                                    if (!is_wp_error($txes_list) and !empty($txes_list)) {
-                                      $attr_new = array();
-                                      foreach ($txes_list as $t) {
-                                        $attr_new[] = $t->name;
-                                      }
-                                      $data[$element_name] = apply_filters('pmxe_woo_attribute', pmxe_filter(implode($implode_delimiter, $attr_new), $fieldSnipped), $record->ID, $taxonomy_slug);
-                                    }
-                                    else {
-                                      $data[$element_name] = pmxe_filter('', $fieldSnipped);
-                                    }
-                                  }
-                                  else
-                                  {
-                                    $data[$element_name] = pmxe_filter('', $fieldSnipped);
-                                  }
-								}
-								else
-								{
-									$variation_attribute = get_post_meta($record->ID, 'attribute_' . strtolower(urlencode($taxonomy_slug)), true);
-                                    $term = get_term_by('slug', $variation_attribute, $taxonomy_slug);
-                                    if ($term and !is_wp_error($term)){
-                                        $variation_attribute = $term->name;
-                                    }
-									$data[$element_name] = apply_filters('pmxe_woo_attribute', pmxe_filter($variation_attribute, $fieldSnipped), $record->ID, $taxonomy_slug);
-								}
-							}
-						}
-
-						// combine custom attributes
-						if ( ! empty(self::$products_data['attributes']))
-						{
-							foreach (self::$products_data['attributes'] as $attribute)
-							{
-								$attribute_standart_name = str_replace('attribute_', '', $attribute->meta_key);
-								$attribute_name = ucfirst($attribute_standart_name);
-
-								$data['Attribute Name (' . $attribute_name . ')']  = $attribute_name;
-								$data['Attribute Value (' . $attribute_name . ')'] = get_post_meta($record->ID, $attribute->meta_key, true);
-
-								$data['Attribute In Variations (' . $attribute_name . ')'] = (!empty($_product_attributes[$attribute_standart_name]['is_variation'])) ? "yes" : "no";
-								$data['Attribute Is Visible (' . $attribute_name . ')']    = (!empty($_product_attributes[$attribute_standart_name]['is_visible'])) ? "yes" : "no";
-								$data['Attribute Is Taxonomy (' . $attribute_name . ')']   = (!empty($_product_attributes[$attribute_standart_name]['is_taxonomy'])) ? "yes" : "no";
-							}
-						}
-
-						break;
-
-					default:
+                    if (class_exists('Pmwe\\Pro\\Products\\Attributes')) {
+                        $data = (new \Pmwe\Pro\Products\Attributes())->export_data($record, $options, $elId);
+                    }
+                    break;
+                default:
 
 						$cur_meta_values = get_post_meta($record->ID, $element_value);
 
@@ -830,40 +693,11 @@ if ( ! class_exists('XmlExportWooCommerce') )
 			switch ($element_value)
 			{
 				case 'attributes':
-
-					// headers for taxonomy attributes
-					if ( ! empty(self::$_existing_attributes))
-					{
-						foreach (self::$_existing_attributes as $taxonomy_slug) {
-
-							$taxonomy = get_taxonomy($taxonomy_slug);
-                            $taxonomy_slug_xpath = str_replace("-", "_", $taxonomy_slug);
-                            $headers[] = 'Attribute Name (' . $taxonomy_slug_xpath . ')';
-                            $headers[] = 'Attribute Value (' . $taxonomy_slug_xpath . ')';
-                            $headers[] = 'Attribute In Variations (' . $taxonomy_slug_xpath . ')';
-                            $headers[] = 'Attribute Is Visible (' . $taxonomy_slug_xpath . ')';
-                            $headers[] = 'Attribute Is Taxonomy (' . $taxonomy_slug_xpath . ')';
-						}
-					}
-
-					// headers for custom attributes
-					if ( ! empty(self::$products_data['attributes']))
-					{
-						foreach (self::$products_data['attributes'] as $attribute)
-						{
-							$attribute_name = ucfirst(str_replace('attribute_', '', $attribute->meta_key));
-
-                            $headers[] = 'Attribute Name (' . $attribute_name . ')';
-                            $headers[] = 'Attribute Value (' . $attribute_name . ')';
-                            $headers[] = 'Attribute In Variations (' . $attribute_name . ')';
-                            $headers[] = 'Attribute Is Visible (' . $attribute_name . ')';
-                            $headers[] = 'Attribute Is Taxonomy (' . $attribute_name . ')';
-						}
-					}
-
-					break;
-
-				case '_downloadable_files':
+                    if (class_exists('Pmwe\\Pro\\Products\\Attributes')) {
+                        (new \Pmwe\Pro\Products\Attributes())->headers($headers, $options, $element_key);
+                    }
+                    break;
+                case '_downloadable_files':
 
 					$headers[] = $options['cc_name'][$element_key] . ' Paths';
 					$headers[] = $options['cc_name'][$element_key] . ' Names';
@@ -936,7 +770,10 @@ if ( ! class_exists('XmlExportWooCommerce') )
 
 		public static function prepare_import_template( $exportOptions, &$templateOptions, &$cf_list, &$attr_list, $element_name, $element_key )
 		{
+
 			if ( ! in_array($element_key, $cf_list)) $cf_list[] = $element_key;
+
+            if (class_exists('Pmwe\\Pro\\Products\\Attributes') && \Pmwe\Pro\Products\Attributes::prepare_extra_import_template($exportOptions, $templateOptions, $element_name, $element_key)) return;
 
 			$is_xml_template = $exportOptions['export_to'] == 'xml';
 
@@ -1090,170 +927,11 @@ if ( ! class_exists('XmlExportWooCommerce') )
                     $templateOptions['single_product_visibility'] = '{'. $element_name .'[1]}';
                     break;
 				case 'attributes':
-
-					global $wp_taxonomies;
-
-					foreach ($wp_taxonomies as $key => $obj) {	if (in_array($obj->name, array('nav_menu'))) continue;
-
-						if (strpos($obj->name, "pa_") === 0 and strlen($obj->name) > 3)
-						{
-                            $attribute_name = preg_replace('/[^a-z0-9_]/i', '', str_replace("-", "_", $obj->name));
-
-                            if ($is_xml_template)
-                            {
-                                $attributeOptions = array(
-                                    'attribute_name' => 'AttributeName',
-                                    'attribute_value' => 'AttributeValue',
-                                    'advanced_in_variations_xpath' => 'AttributeInVariations',
-                                    'advanced_is_visible_xpath' => 'AttributeIsVisible',
-                                    'advanced_is_taxonomy_xpath' => 'AttributeIsTaxonomy'
-                                );
-
-                                foreach ($attributeOptions as $templateKey => $xpathKey){
-
-                                    if ( ! isset($templateOptions[$templateKey]) || ! in_array('{'. $xpathKey . $attribute_name .'[1]}', $templateOptions[$templateKey]) ){
-                                        $templateOptions[$templateKey][]  = '{'. $xpathKey . $attribute_name .'[1]}';
-                                    }
-                                    else{
-                                        $is_added = false;
-                                        $i = 2;
-                                        do {
-                                            $new_element_name = '{'. $xpathKey . $attribute_name .'['. $i .']}';
-
-                                            if ( ! in_array($new_element_name, $templateOptions[$templateKey]) ) {
-                                                $templateOptions[$templateKey][] = $new_element_name;
-                                                $is_added = true;
-                                            }
-                                            $i++;
-                                        }
-                                        while ( ! $is_added );
-                                    }
-                                }
-                            }
-                            else
-                            {
-                                $attributeOptions = array(
-                                    'attribute_name' => 'attributename',
-                                    'attribute_value' => 'attributevalue',
-                                    'advanced_in_variations_xpath' => 'attributeinvariations',
-                                    'advanced_is_visible_xpath' => 'attributeisvisible',
-                                    'advanced_is_taxonomy_xpath' => 'attributeistaxonomy'
-                                );
-
-                                foreach ($attributeOptions as $templateKey => $xpathKey){
-
-                                    if ( ! isset($templateOptions[$templateKey]) || ! in_array('{'. $xpathKey . $attribute_name .'[1]}', $templateOptions[$templateKey]) ){
-                                        $templateOptions[$templateKey][]  = '{'. $xpathKey . $attribute_name .'[1]}';
-                                    }
-                                    else{
-                                        $is_added = false;
-                                        $i = 2;
-                                        do {
-                                            $new_element_name = '{'. $xpathKey . $attribute_name .'_'. $i .'[1]}';
-
-                                            if ( (isset($templateOptions[$templateKey]) && is_array($templateOptions[$templateKey]) && !in_array($new_element_name, $templateOptions[$templateKey])) || !isset($templateOptions[$templateKey]) ) {
-                                                $templateOptions[$templateKey][] = $new_element_name;
-                                                $is_added = true;
-                                            }
-                                            $i++;
-                                        }
-                                        while ( ! $is_added );
-                                    }
-                                }
-                            }
-
-							$templateOptions['in_variations'][] = "1";
-							$templateOptions['is_visible'][] = "1";
-							$templateOptions['is_taxonomy'][] = "1";
-							$templateOptions['create_taxonomy_in_not_exists'][] = "1";
-
-							$templateOptions['is_advanced'][] = "1";
-							$templateOptions['advanced_is_create_terms'][] = "yes";
-							$templateOptions['advanced_in_variations'][] = "xpath";
-							$templateOptions['advanced_is_visible'][] = "xpath";
-							$templateOptions['advanced_is_taxonomy'][] = "xpath";
-
-							$attr_list[] = $obj->name;
-						}
-					}
-
-					global $wpdb;
-
-					$table_prefix = $wpdb->prefix;
-
-					$attributes = $wpdb->get_results($wpdb->prepare("SELECT DISTINCT meta_key FROM {$table_prefix}postmeta 
-							WHERE {$table_prefix}postmeta.meta_key LIKE %s AND {$table_prefix}postmeta.meta_key NOT LIKE %s", 'attribute_%', 'attribute_pa_%'));
-
-					if ( ! empty($attributes))
-					{
-						foreach ($attributes as $attribute)
-						{
-							if ($is_xml_template)
-							{
-							    if (strpos($attribute->meta_key, "%") === false){
-                                    $attribute_name = ucfirst(str_replace('attribute_', '', $attribute->meta_key));
-                                }
-                                else{
-                                    $attribute_name = str_replace('attribute_', '', preg_replace('/[^a-z0-9_]/i', '', $attribute->meta_key));
-                                }
-
-								$templateOptions['attribute_name'][]  = '{AttributeName' . $attribute_name .'[1]}';
-								$templateOptions['attribute_value'][] = '{AttributeValue' . $attribute_name .'[1]}';
-								$templateOptions['advanced_in_variations_xpath'][] = '{AttributeInVariations' . $attribute_name .'[1]}';
-								$templateOptions['advanced_is_visible_xpath'][] = '{AttributeIsVisible' . $attribute_name .'[1]}';
-								$templateOptions['advanced_is_taxonomy_xpath'][] = '{AttributeIsTaxonomy' . $attribute_name .'[1]}';
-							}
-							else
-							{
-								$attributeOptions = array(
-								    'attribute_name' => 'attributename',
-                                    'attribute_value' => 'attributevalue',
-                                    'advanced_in_variations_xpath' => 'attributeinvariations',
-                                    'advanced_is_visible_xpath' => 'attributeisvisible',
-                                    'advanced_is_taxonomy_xpath' => 'attributeistaxonomy'
-                                );
-
-							    $attribute_name = preg_replace('/[^a-z0-9_]/i', '', str_replace('attribute_', '', XmlExportEngine::sanitizeFieldName($attribute->meta_key)));
-
-                                foreach ($attributeOptions as $templateKey => $xpathKey){
-
-                                    if ( ! in_array('{'. $xpathKey . $attribute_name .'[1]}', $templateOptions[$templateKey]) ){
-                                        $templateOptions[$templateKey][]  = '{'. $xpathKey . $attribute_name .'[1]}';
-                                    }
-                                    else{
-                                        $is_added = false;
-                                        $i = 2;
-                                        do {
-                                            $new_element_name = '{'. $xpathKey . $attribute_name .'_'. $i .'[1]}';
-
-                                            if ( ! in_array($new_element_name, $templateOptions[$templateKey]) ) {
-                                                $templateOptions[$templateKey][] = $new_element_name;
-                                                $is_added = true;
-                                            }
-                                            $i++;
-                                        }
-                                        while ( ! $is_added );
-                                    }
-                                }
-							}
-
-							$templateOptions['in_variations'][] = "1";
-							$templateOptions['is_visible'][] = "1";
-							$templateOptions['is_taxonomy'][] = "1";
-							$templateOptions['create_taxonomy_in_not_exists'][] = "1";
-
-							$templateOptions['is_advanced'][] = "1";
-							$templateOptions['advanced_is_create_terms'][] = "yes";
-							$templateOptions['advanced_in_variations'][] = "xpath";
-							$templateOptions['advanced_is_visible'][] = "xpath";
-							$templateOptions['advanced_is_taxonomy'][] = "xpath";
-
-							$attr_list[] = str_replace('attribute_', '', $attribute->meta_key);
-						}
-					}
-
-					break;
-				default:
+                    if (class_exists('Pmwe\\Pro\\Products\\Attributes')) {
+                        \Pmwe\Pro\Products\Attributes::prepare_import_template($exportOptions, $templateOptions, $attr_list, $element_name);
+                    }
+                    break;
+                default:
 					# code...
 					break;
 			}

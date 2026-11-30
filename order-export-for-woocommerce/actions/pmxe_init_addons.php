@@ -9,7 +9,9 @@ function pmwoe_pmxe_init_addons() {
     }
 
     if(!\XmlExportEngine::$woo_order_export) {
-        \XmlExportEngine::$woo_order_export = new XmlExportWooCommerceOrder();
+        \XmlExportEngine::$woo_order_export = class_exists('Pmwe\\Pro\\Orders\\OrderSections')
+            ? new \Pmwe\Pro\Orders\OrderSections()
+            : new XmlExportWooCommerceOrder();
     }
 
 }
